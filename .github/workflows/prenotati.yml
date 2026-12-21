@@ -28,7 +28,8 @@ jobs:
               return urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace")
           def walk(o, code):
               if isinstance(o, dict):
-                  if str(o.get("code")) == code and isinstance(o.get("pax"), int):
+                  c = str(o.get("code"))
+                  if (c == code or c.endswith("-" + code)) and isinstance(o.get("pax"), int):
                       return o
                   for v in o.values():
                       r = walk(v, code)
@@ -53,6 +54,15 @@ jobs:
                       if i not in ids:
                           ids.append(i)
               return ids
+          def riepilogo(dd):
+              try:
+                  res = dd["data"]["results"]
+              except Exception:
+                  return "senza risultati"
+              if not res:
+                  return "vuoto"
+              righe = [str(r.get("code")) + ":" + str(r.get("pax")) for r in res[:25]]
+              return "partenze " + str(len(res)) + " = " + " ".join(righe) + " | campi: " + ",".join(sorted(res[0].keys()))[:300]
           def probe(html, base, code):
               ids = ids_of(html, base)
               print("DIAG id interni trovati:", ids[:12])
@@ -71,7 +81,7 @@ jobs:
                   except Exception:
                       dd = None
                   r = walk(dd, code)
-                  print("DIAG api", path, "lunghezza", len(txt), "trovato" if r else "no", (str({k: v for k, v in r.items() if not isinstance(v, (dict, list))})[:500] if r else re.sub(r"\s+", " ", txt[:200])))
+                  print("DIAG api", path, "lunghezza", len(txt), "trovato" if r else "no", (str({k: v for k, v in r.items() if not isinstance(v, (dict, list))})[:500] if r else riepilogo(dd)))
                   if r is not None:
                       return r["pax"]
               return None
