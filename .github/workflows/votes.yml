@@ -45,5 +45,25 @@ jobs:
                   for m in re.finditer(r'"vote_count":(\d+)[^{}]*?"value":"([^"]+)"', html):
                       opts.append([m.group(2), int(m.group(1))])
               if not opts:
-                  t = re.sub(r"<(script|style)[^>]*>.*?</\1>", "", html, flags=re.S)
-                  t = re.sub(r"
+                  t = re.sub("\x3c(script|style)[^\x3e]*\x3e.*?\x3c/\\1\x3e", "", html, flags=re.S)
+                  t = re.sub("\x3c[^\x3e]+\x3e", "\n", t)
+                  lines = [l.strip() for l in t.split("\n") if l.strip()]
+                  for k, l in enumerate(lines):
+                      m = re.match(r"^(\d+)\s+votes?$", l, re.I)
+                      if m and k != 0:
+                          opts.append([lines[k - 1], int(m.group(1))])
+                  if not opts:
+                      print("TESTO PAGINA", i, lines[:120])
+              seen, uniq = set(), []
+              for o in opts:
+                  if o[0] not in seen:
+                      seen.add(o[0])
+                      uniq.append(o)
+              print(i, uniq)
+              if uniq:
+                  new[i] = uniq
+                  found += 1
+          if found == 0:
+              sys.exit("Nessun voto letto")
+          json.dump({"p": new}, open("votes.json.new", "w"), ensure_ascii=False)
+          PY
