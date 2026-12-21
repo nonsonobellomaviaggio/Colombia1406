@@ -15,19 +15,59 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Leggi i voti da StrawPoll
-        env:
-          STRAWPOLL_API_KEY: ${{ secrets.STRAWPOLL_API_KEY }}
         run: |
-          set -e
-          echo '{}' > new.json
-          for id in D2vU3vcU Y8wQ844X wrA8zVbX; do
-            curl -sfS -H "X-API-KEY: $STRAWPOLL_API_KEY" "https://api.strawpoll.com/v3/polls/$id" > poll.json
-            jq --arg id "$id" --slurpfile p poll.json '.[$id] = [ ( $p[0].poll_options // $p[0].content.poll_options // [] )[] | [ .value, (.vote_count // 0) ] ]' new.json > tmp.json
-            mv tmp.json new.json
-          done
-          jq -n --slurpfile p new.json '{p: $p[0]}' > votes.json.new
-
-      - name: Salva solo se i voti sono cambiati
+          python3 - <<'PY'
+          import re, json, sys, os, urllib.request
+          ids = ["D2vU3vcU", "Y8wQ844X", "wrA8zVbX"]
+          old = {}
+          if os.path.exists("votes.json"):
+              try:
+                  old = json.load(open("votes.json")).get("p", {})
+              except Exception:
+                  old = {}
+          new = dict(old)
+          found = 0
+          for i in ids:
+              html = None
+              for u in ("https://strawpoll.com/r/%s/results" % i, "https://strawpoll.com/r/%s" % i):
+                  try:
+                      req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+                      html = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "ignore")
+                      break
+                  except Exception as e:
+                      print("ERRORE", u, e)
+              if not html:
+                  continue
+              opts = []
+              for m in re.finditer(r'"value":"([^"]+)"[^{}]*?"vote_count":(\d+)', html):
+                  opts.append([m.group(1), int(m.group(2))])
+              if not opts:
+                  for m in re.finditer(r'"vote_count":(\d+)[^{}]*?"value":"([^"]+)"', html):
+                      opts.append([m.group(2), int(m.group(1))])
+              if not opts:
+                  t = re.sub("\x3c(script|style)[^\x3e]*\x3e.*?\x3c/\\1\x3e", "", html, flags=re.S)
+                  t = re.sub("\x3c[^\x3e]+\x3e", "\n", t)
+                  lines = [l.strip() for l in t.split("\n") if l.strip()]
+                  for k, l in enumerate(lines):
+                      m = re.match(r"^(\d+)\s+votes?$", l, re.I)
+                      if m and k != 0:
+                          opts.append([lines[k - 1], int(m.group(1))])
+                  if not opts:
+                      print("TESTO PAGINA", i, lines[:120])
+              seen, uniq = set(), []
+              for o in opts:
+                  if o[0] not in seen:
+                      seen.add(o[0])
+                      uniq.append(o)
+              print(i, uniq)
+              if uniq:
+                  new[i] = uniq
+                  found += 1
+          if found == 0:
+              sys.exit("Nessun voto letto")
+          json.dump({"p": new}, open("votes.json.new", "w"), ensure_ascii=False)
+          PY
+                - name: Salva solo se i voti sono cambiati
         run: |
           if [ -f votes.json ] && [ "$(jq -S . votes.json)" = "$(jq -S . votes.json.new)" ]; then
             echo "Nessun cambiamento"; exit 0
