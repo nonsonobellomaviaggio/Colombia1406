@@ -31,17 +31,25 @@ jobs:
               m = re.search(r"cod\.?\s*" + code + r"\b(.{0,400}?)(\d+)\s*prenotat", t, re.I)
               if m:
                   return int(m.group(2))
-              m = re.search(code + r".{0,600}?prenotat\w*\W{1,8}(\d+)", html, re.I | re.S)
-              if m:
-                  return int(m.group(1))
-              m = re.search(r"prenotat\w*\W{1,8}(\d+).{0,600}?" + code, html, re.I | re.S)
-              if m:
-                  return int(m.group(1))
-              print("DIAG codice", code, "volte:", html.count(code), "- lunghezza pagina:", len(html), "- 'prenotat' volte:", len(re.findall("prenotat", html, re.I)))
-              i = html.lower().find("prenotat")
-              print("DIAG intorno a prenotat:", re.sub(r"\s+", " ", html[max(0, i - 200):i + 200]) if i >= 0 else "assente")
-              j = html.find(code)
-              print("DIAG intorno al codice:", re.sub(r"\s+", " ", html[max(0, j - 200):j + 300]) if j >= 0 else "assente")
+              wins = []
+              for mm in re.finditer(r"(?:^|[^\d.\-])(" + code + r")(?![\d.])", html):
+                  i = mm.start(1)
+                  lo = max(0, i - 600)
+                  w = html[lo:i + 600]
+                  wins.append(w)
+                  cands = []
+                  for pm in re.finditer(r"[\"']?\bpax[\"']?\s*:\s*(\d+)", w):
+                      cands.append((abs(pm.start() - (i - lo)), int(pm.group(1))))
+                  if cands:
+                      return min(cands)[1]
+              print("DIAG codice", code, "- punti isolati:", len(wins), "- lunghezza pagina:", len(html))
+              urls = sorted(set(re.findall(r"[\"'`]((?:https?:)?//[^\"'`\s]{4,120}|/[A-Za-z0-9_./?=&%\-]{3,100})[\"'`]", html)))
+              keep = [u for u in urls if re.search(r"api|json|tour|viagg|depart|partenz|data|pax|book|prenot|ajax|rest|graphql|service", u, re.I)]
+              print("DIAG indirizzi:", len(urls), "totali, filtrati:", " | ".join(keep[:60]))
+              print("DIAG script:", " | ".join(re.findall(r"src=[\"']([^\"']+)", html)[:20]))
+              print("DIAG chiamate:", " | ".join(sorted(set(re.sub(r"\s+", " ", x) for x in re.findall(r".{40}(?:fetch\(|\.ajax\(|\.get\(|\.post\(|XMLHttpRequest|axios).{80}", html)))[:12]))
+              for w in wins[:3]:
+                  print("DIAG finestra:", re.sub(r"\s+", " ", w[300:900]))
               return None
           new = {}
           bad = []
