@@ -29,14 +29,31 @@ jobs:
               t = re.sub("\x3c[^\x3e]*\x3e", " ", html)
               t = re.sub(r"\s+", " ", t)
               m = re.search(r"cod\.?\s*" + code + r"\b(.{0,400}?)(\d+)\s*prenotat", t, re.I)
-              return int(m.group(2)) if m else None
+              if m:
+                  return int(m.group(2))
+              m = re.search(code + r".{0,600}?prenotat\w*\W{1,8}(\d+)", html, re.I | re.S)
+              if m:
+                  return int(m.group(1))
+              m = re.search(r"prenotat\w*\W{1,8}(\d+).{0,600}?" + code, html, re.I | re.S)
+              if m:
+                  return int(m.group(1))
+              print("DIAG codice", code, "volte:", html.count(code), "- lunghezza pagina:", len(html), "- 'prenotat' volte:", len(re.findall("prenotat", html, re.I)))
+              i = html.lower().find("prenotat")
+              print("DIAG intorno a prenotat:", re.sub(r"\s+", " ", html[max(0, i - 200):i + 200]) if i >= 0 else "assente")
+              j = html.find(code)
+              print("DIAG intorno al codice:", re.sub(r"\s+", " ", html[max(0, j - 200):j + 300]) if j >= 0 else "assente")
+              return None
           new = {}
+          bad = []
           for k, (u, code) in TRIPS.items():
               n = conta(get(u), code)
               print(k, n)
               if n is None:
-                  sys.exit("Numero non trovato per " + k)
-              new[k] = {"n": n}
+                  bad.append(k)
+              else:
+                  new[k] = {"n": n}
+          if bad:
+              sys.exit("Numero non trovato per " + ", ".join(bad))
           old = {}
           if os.path.exists("prenotati.json"):
               try:
