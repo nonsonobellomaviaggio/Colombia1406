@@ -78,10 +78,11 @@ jobs:
 
       - name: Salva solo se i voti sono cambiati
         run: |
-          if [ -f votes.json ] && [ "$(jq -S . votes.json)" = "$(jq -S . votes.json.new)" ]; then
+          if [ -f votes.json ] && [ "$(jq -S .p votes.json)" = "$(jq -S .p votes.json.new)" ]; then
             echo "Nessun cambiamento"; exit 0
           fi
-          mv votes.json.new votes.json
+          jq -c '. + {t: (now | todate)}' votes.json.new > votes.json
+          rm votes.json.new
           git config user.name "voti-bot"
           git config user.email "voti-bot@users.noreply.github.com"
           git add votes.json
