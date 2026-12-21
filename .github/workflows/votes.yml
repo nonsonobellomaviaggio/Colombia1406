@@ -1,1 +1,40 @@
+name: Aggiorna voti sondaggi
 
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  votes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Leggi i voti da StrawPoll
+        env:
+          STRAWPOLL_API_KEY: ${{ secrets.STRAWPOLL_API_KEY }}
+        run: |
+          set -e
+          echo '{}' > new.json
+          for id in D2vU3vcU Y8wQ844X wrA8zVbX; do
+            curl -sfS -H "X-API-KEY: $STRAWPOLL_API_KEY" "https://api.strawpoll.com/v3/polls/$id" > poll.json
+            jq --arg id "$id" --slurpfile p poll.json '.[$id] = [ ( $p[0].poll_options // $p[0].content.poll_options // [] )[] | [ .value, (.vote_count // 0) ] ]' new.json > tmp.json
+            mv tmp.json new.json
+          done
+          jq -n --slurpfile p new.json '{p: $p[0]}' > votes.json.new
+
+      - name: Salva solo se i voti sono cambiati
+        run: |
+          if [ -f votes.json ] && [ "$(jq -S . votes.json)" = "$(jq -S . votes.json.new)" ]; then
+            echo "Nessun cambiamento"; exit 0
+          fi
+          mv votes.json.new votes.json
+          git config user.name "voti-bot"
+          git config user.email "voti-bot@users.noreply.github.com"
+          git add votes.json
+          git commit -m "Aggiorna voti"
+          git push
