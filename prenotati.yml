@@ -1,0 +1,84 @@
+name: Aggiorna prenotati viaggi
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  prenotati:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Leggi i prenotati dal sito
+        run: |
+          python3 - <<'PY'
+          import re, json, sys, os, urllib.request
+          TRIPS = {
+              "cina": ("https://www.viaggiavventurenelmondo.it/viaggi/9631", "9822"),
+              "maldive": ("https://www.viaggiavventurenelmondo.it/viaggi/3540", "5341"),
+          }
+          def get(u):
+              req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+              return urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace")
+          def conta(html, code):
+              t = re.sub("\x3c[^\x3e]*\x3e", " ", html)
+              t = re.sub(r"\s+", " ", t)
+              m = re.search(r"cod\.?\s*" + code + r"\b(.{0,400}?)(\d+)\s*prenotat", t, re.I)
+              if m:
+                  return int(m.group(2))
+              wins = []
+              for mm in re.finditer(r"(?:^|[^\d.\-])(" + code + r")(?![\d.])", html):
+                  i = mm.start(1)
+                  lo = max(0, i - 600)
+                  w = html[lo:i + 600]
+                  wins.append(w)
+                  cands = []
+                  for pm in re.finditer(r"[\"']?\bpax[\"']?\s*:\s*(\d+)", w):
+                      cands.append((abs(pm.start() - (i - lo)), int(pm.group(1))))
+                  if cands:
+                      return min(cands)[1]
+              print("DIAG codice", code, "- punti isolati:", len(wins), "- lunghezza pagina:", len(html))
+              for w in wins[:3]:
+                  print("DIAG finestra:", re.sub(r"\s+", " ", w[300:900]))
+              return None
+          new = {}
+          bad = []
+          for k, (u, code) in TRIPS.items():
+              n = conta(get(u), code)
+              print(k, n)
+              if n is None:
+                  bad.append(k)
+              else:
+                  new[k] = {"n": n}
+          if bad:
+              sys.exit("Numero non trovato per " + ", ".join(bad))
+          old = {}
+          if os.path.exists("prenotati.json"):
+              try:
+                  d = json.load(open("prenotati.json"))
+                  old = {k: {"n": d[k]["n"]} for k in TRIPS}
+              except Exception:
+                  old = {}
+          if old == new:
+              print("Nessun cambiamento")
+              sys.exit(0)
+          import datetime
+          new["at"] = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+          json.dump(new, open("prenotati.json", "w"), ensure_ascii=False)
+          open("cambiato", "w").write("1")
+          PY
+
+      - name: Salva solo se i prenotati sono cambiati
+        run: |
+          if [ ! -f cambiato ]; then echo "Nessun cambiamento"; exit 0; fi
+          rm cambiato
+          git config user.name "prenotati-bot"
+          git config user.email "prenotati-bot@users.noreply.github.com"
+          git add prenotati.json
+          git commit -m "Aggiorna prenotati"
+          git push
