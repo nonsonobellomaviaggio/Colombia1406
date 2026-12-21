@@ -67,7 +67,8 @@ jobs:
               sys.exit("Nessun voto letto")
           json.dump({"p": new}, open("votes.json.new", "w"), ensure_ascii=False)
           PY
-                - name: Salva solo se i voti sono cambiati
+
+      - name: Salva solo se i voti sono cambiati
         run: |
           if [ -f votes.json ] && [ "$(jq -S . votes.json)" = "$(jq -S . votes.json.new)" ]; then
             echo "Nessun cambiamento"; exit 0
