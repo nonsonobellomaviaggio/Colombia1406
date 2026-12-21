@@ -18,43 +18,59 @@ jobs:
         run: |
           python3 - <<'PY'
           import re, json, sys, os, urllib.request
+          SITE = "https://www.viaggiavventurenelmondo.it"
           TRIPS = {
-              "cina": ("https://www.viaggiavventurenelmondo.it/viaggi/9631", "9822"),
-              "maldive": ("https://www.viaggiavventurenelmondo.it/viaggi/3540", "5341"),
+              "cina": ("9631", "9822"),
+              "maldive": ("3540", "5341"),
           }
           def get(u):
-              req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+              req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json, text/html, */*"})
               return urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace")
+          def walk(o, code):
+              if isinstance(o, dict):
+                  if str(o.get("code")) == code and isinstance(o.get("pax"), int):
+                      return o["pax"]
+                  for v in o.values():
+                      r = walk(v, code)
+                      if r is not None:
+                          return r
+              elif isinstance(o, list):
+                  for v in o:
+                      r = walk(v, code)
+                      if r is not None:
+                          return r
+              return None
+          def probe(base, code):
+              for path in ["/api/operative/tours?base=" + base, "/api/operative/tours?baseCode=" + base, "/api/operative/tours?code=" + base, "/api/operative/tours/" + base, "/api/operative/tours"]:
+                  try:
+                      txt = get(SITE + path)
+                  except Exception as e:
+                      print("DIAG api", path, "errore", e)
+                      continue
+                  print("DIAG api", path, "lunghezza", len(txt), re.sub(r"\s+", " ", txt[:300]))
+                  try:
+                      r = walk(json.loads(txt), code)
+                  except Exception:
+                      r = None
+                  if r is not None:
+                      return r
+              return None
           def conta(html, code):
               t = re.sub("\x3c[^\x3e]*\x3e", " ", html)
               t = re.sub(r"\s+", " ", t)
               m = re.search(r"cod\.?\s*" + code + r"\b(.{0,400}?)(\d+)\s*prenotat", t, re.I)
               if m:
                   return int(m.group(2))
-              wins = []
-              for mm in re.finditer(r"(?:^|[^\d.\-])(" + code + r")(?![\d.])", html):
-                  i = mm.start(1)
-                  lo = max(0, i - 600)
-                  w = html[lo:i + 600]
-                  wins.append(w)
-                  cands = []
-                  for pm in re.finditer(r"[\"']?\bpax[\"']?\s*:\s*(\d+)", w):
-                      cands.append((abs(pm.start() - (i - lo)), int(pm.group(1))))
-                  if cands:
-                      return min(cands)[1]
-              print("DIAG codice", code, "- punti isolati:", len(wins), "- lunghezza pagina:", len(html))
-              urls = sorted(set(re.findall(r"[\"'`]((?:https?:)?//[^\"'`\s]{4,120}|/[A-Za-z0-9_./?=&%\-]{3,100})[\"'`]", html)))
-              keep = [u for u in urls if re.search(r"api|json|tour|viagg|depart|partenz|data|pax|book|prenot|ajax|rest|graphql|service", u, re.I)]
-              print("DIAG indirizzi:", len(urls), "totali, filtrati:", " | ".join(keep[:60]))
-              print("DIAG script:", " | ".join(re.findall(r"src=[\"']([^\"']+)", html)[:20]))
-              print("DIAG chiamate:", " | ".join(sorted(set(re.sub(r"\s+", " ", x) for x in re.findall(r".{40}(?:fetch\(|\.ajax\(|\.get\(|\.post\(|XMLHttpRequest|axios).{80}", html)))[:12]))
-              for w in wins[:3]:
-                  print("DIAG finestra:", re.sub(r"\s+", " ", w[300:900]))
+              for mm in re.finditer(r"api/operative/tours", html):
+                  print("DIAG uso api:", re.sub(r"\s+", " ", html[max(0, mm.start() - 250):mm.start() + 350]))
+                  break
               return None
           new = {}
           bad = []
-          for k, (u, code) in TRIPS.items():
-              n = conta(get(u), code)
+          for k, (base, code) in TRIPS.items():
+              n = conta(get(SITE + "/viaggi/" + base), code)
+              if n is None:
+                  n = probe(base, code)
               print(k, n)
               if n is None:
                   bad.append(k)
