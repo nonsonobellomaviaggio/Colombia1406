@@ -78,7 +78,7 @@ jobs:
 
       - name: Salva solo se i voti sono cambiati
         run: |
-          if [ -f votes.json ] && [ "$(jq -S .p votes.json)" = "$(jq -S .p votes.json.new)" ]; then
+          if [ -f votes.json ] && [ -n "$(jq -r '.t // empty' votes.json)" ] && [ "$(jq -S .p votes.json)" = "$(jq -S .p votes.json.new)" ]; then
             echo "Nessun cambiamento"; exit 0
           fi
           jq -c '. + {t: (now | todate)}' votes.json.new > votes.json
