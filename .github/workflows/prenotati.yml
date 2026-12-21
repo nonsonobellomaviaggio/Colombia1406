@@ -29,7 +29,7 @@ jobs:
           def walk(o, code):
               if isinstance(o, dict):
                   if str(o.get("code")) == code and isinstance(o.get("pax"), int):
-                      return o["pax"]
+                      return o
                   for v in o.values():
                       r = walk(v, code)
                       if r is not None:
@@ -40,20 +40,40 @@ jobs:
                       if r is not None:
                           return r
               return None
-          def probe(base, code):
-              for path in ["/api/operative/tours?base=" + base, "/api/operative/tours?baseCode=" + base, "/api/operative/tours?code=" + base, "/api/operative/tours/" + base, "/api/operative/tours"]:
+          def ids_of(html, base):
+              ids = []
+              pat = r"[\"']?\bid[\"']?\s*:\s*[\"']([a-z0-9]{10,16})[\"']"
+              for mm in re.finditer(r"(?:^|[^\d.\-])(" + base + r")(?![\d.])", html):
+                  w = html[max(0, mm.start(1) - 800):mm.start(1) + 800]
+                  for i in re.findall(pat, w):
+                      if i not in ids:
+                          ids.append(i)
+              for mm in re.finditer(r"base[\"']?\s*:\s*\{[^{}]{0,600}", html):
+                  for i in re.findall(pat, mm.group(0)):
+                      if i not in ids:
+                          ids.append(i)
+              return ids
+          def probe(html, base, code):
+              ids = ids_of(html, base)
+              print("DIAG id interni trovati:", ids[:12])
+              paths = []
+              for i in ids[:12]:
+                  paths.append("/api/operative/tours?base=" + i + "&exhaustive=true")
+              paths.append("/api/operative/tours?exhaustive=true")
+              for path in paths:
                   try:
                       txt = get(SITE + path)
                   except Exception as e:
                       print("DIAG api", path, "errore", e)
                       continue
-                  print("DIAG api", path, "lunghezza", len(txt), re.sub(r"\s+", " ", txt[:300]))
                   try:
-                      r = walk(json.loads(txt), code)
+                      dd = json.loads(txt)
                   except Exception:
-                      r = None
+                      dd = None
+                  r = walk(dd, code)
+                  print("DIAG api", path, "lunghezza", len(txt), "trovato" if r else "no", (str({k: v for k, v in r.items() if not isinstance(v, (dict, list))})[:500] if r else re.sub(r"\s+", " ", txt[:200])))
                   if r is not None:
-                      return r
+                      return r["pax"]
               return None
           def conta(html, code):
               t = re.sub("\x3c[^\x3e]*\x3e", " ", html)
@@ -61,16 +81,17 @@ jobs:
               m = re.search(r"cod\.?\s*" + code + r"\b(.{0,400}?)(\d+)\s*prenotat", t, re.I)
               if m:
                   return int(m.group(2))
-              for mm in re.finditer(r"api/operative/tours", html):
-                  print("DIAG uso api:", re.sub(r"\s+", " ", html[max(0, mm.start() - 250):mm.start() + 350]))
+              for mm in re.finditer(r"BASE\s*=", html):
+                  print("DIAG BASE:", re.sub(r"\s+", " ", html[mm.start():mm.start() + 400]))
                   break
               return None
           new = {}
           bad = []
           for k, (base, code) in TRIPS.items():
-              n = conta(get(SITE + "/viaggi/" + base), code)
+              page = get(SITE + "/viaggi/" + base)
+              n = conta(page, code)
               if n is None:
-                  n = probe(base, code)
+                  n = probe(page, base, code)
               print(k, n)
               if n is None:
                   bad.append(k)
