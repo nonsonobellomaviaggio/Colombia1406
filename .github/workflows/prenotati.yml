@@ -121,7 +121,7 @@ jobs:
               sys.exit(0)
           NOMI = {"cina": "Cina", "maldive": "Maldive"}
           righe = []
-          for k in TRIPS:
+          for k in ("maldive", "cina"):
               if k in old and old[k]["n"] != new[k]["n"]:
                   n = new[k]["n"]
                   righe.append(NOMI[k] + ": " + str(n) + (" prenotato" if n == 1 else " prenotati"))
