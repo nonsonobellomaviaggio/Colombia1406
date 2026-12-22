@@ -123,9 +123,8 @@ jobs:
           righe = []
           for k in TRIPS:
               if k in old and old[k]["n"] != new[k]["n"]:
-                  d = new[k]["n"] - old[k]["n"]
-                  segno = str(d) if str(d)[0] == "-" else "+" + str(d)
-                  righe.append(NOMI[k] + ": " + str(new[k]["n"]) + " prenotati (" + segno + ")")
+                  n = new[k]["n"]
+                  righe.append(NOMI[k] + ": " + str(n) + (" prenotato" if n == 1 else " prenotati"))
           if righe:
               open("messaggio", "w").write("\n".join(righe))
           import datetime
