@@ -24,6 +24,14 @@ jobs:
               h = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}
               h.update(hdr or {})
               return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=30).read().decode("utf-8", "replace")
+          def gsearch():
+              html = get("https://www.google.com/search?q=euro+cop&hl=en&gl=us", {"Cookie": "CONSENT=YES+1; SOCS=CAESHAgBEhJnd3NfMjAyMzA4MTUtMF9SQzIaAmVuIAEaBgiAo_CmBg"})
+              for pat in [r'data-exchange-rate="([0-9.,]+)"', r'class="DFlfde SwHCTb"[^\x3e]*data-value="([0-9.,]+)"', r'data-value="(3[0-9]{3}[.][0-9]+)"']:
+                  m = re.search(pat, html)
+                  if m:
+                      return float(m.group(1).replace(",", ""))
+              print("DIAG ricerca google senza valore, lunghezza", len(html))
+              return None
           def google():
               html = get("https://www.google.com/finance/quote/EUR-COP?hl=en", {"Cookie": "CONSENT=YES+1"})
               m = re.search(r'data-last-price="([0-9.,]+)"', html)
@@ -36,7 +44,7 @@ jobs:
               return float(j["rates"]["COP"])
           val = None
           src = ""
-          for name, fn in [("Google Finanza", google), ("Yahoo Finanza", yahoo), ("ExchangeRate-API", erapi)]:
+          for name, fn in [("Google", gsearch), ("Google Finanza", google), ("Yahoo Finanza", yahoo), ("ExchangeRate-API", erapi)]:
               try:
                   v = fn()
                   print("DIAG", name, v)
