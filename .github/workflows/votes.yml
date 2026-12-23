@@ -77,21 +77,29 @@ jobs:
               if not html:
                   continue
               opts = []
-              for m in re.finditer(r'"value":"([^"]+)"[^{}]*?"vote_count":(\d+)', html):
-                  opts.append([m.group(1), int(m.group(2))])
+              t = re.sub("\x3c(script|style)[^\x3e]*\x3e.*?\x3c/\\1\x3e", "", html, flags=re.S)
+              t = re.sub("\x3c[^\x3e]+\x3e", "\n", t)
+              lines = [l.strip() for l in t.split("\n") if l.strip()]
+              vrx = re.compile(r"^(\d+)\s+(votes?|voti|voto)$", re.I)
+              prx = re.compile(r"^\d+([.,]\d+)?\s*%$")
+              for k, l in enumerate(lines):
+                  m = vrx.match(l)
+                  if not m:
+                      continue
+                  j = k - 1
+                  while j >= 0 and prx.match(lines[j]):
+                      j -= 1
+                  if j < 0 or vrx.match(lines[j]):
+                      continue
+                  opts.append([lines[j], int(m.group(1))])
+              if not opts:
+                  for m in re.finditer(r'"value":"([^"]+)"[^{}]*?"vote_count":(\d+)', html):
+                      opts.append([m.group(1), int(m.group(2))])
               if not opts:
                   for m in re.finditer(r'"vote_count":(\d+)[^{}]*?"value":"([^"]+)"', html):
                       opts.append([m.group(2), int(m.group(1))])
               if not opts:
-                  t = re.sub("\x3c(script|style)[^\x3e]*\x3e.*?\x3c/\\1\x3e", "", html, flags=re.S)
-                  t = re.sub("\x3c[^\x3e]+\x3e", "\n", t)
-                  lines = [l.strip() for l in t.split("\n") if l.strip()]
-                  for k, l in enumerate(lines):
-                      m = re.match(r"^(\d+)\s+votes?$", l, re.I)
-                      if m and k != 0:
-                          opts.append([lines[k - 1], int(m.group(1))])
-                  if not opts:
-                      print("TESTO PAGINA", i, lines[:120])
+                  print("TESTO PAGINA", i, lines[:120])
               seen, uniq = set(), []
               for o in opts:
                   if o[0] not in seen:
@@ -108,10 +116,11 @@ jobs:
 
       - name: Salva solo se i voti sono cambiati
         run: |
-          if [ -f votes.json ] && [ "$(jq -S . votes.json)" = "$(jq -S . votes.json.new)" ]; then
+          if [ -f votes.json ] && [ "$(jq -S '{p, n}' votes.json)" = "$(jq -S '{p, n}' votes.json.new)" ]; then
             echo "Nessun cambiamento"; exit 0
           fi
-          mv votes.json.new votes.json
+          jq -c '. + {t: (now | todate)}' votes.json.new > votes.json
+          rm votes.json.new
           git config user.name "voti-bot"
           git config user.email "voti-bot@users.noreply.github.com"
           git add votes.json
