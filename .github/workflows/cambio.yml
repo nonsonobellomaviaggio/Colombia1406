@@ -1,0 +1,48 @@
+name: Aggiorna cambio euro pesos
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+    - cron: "17 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cambio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Leggi il cambio da Google Finanza
+        run: |
+          python3 - <<'PY'
+          import re, json, urllib.request, datetime
+          URL = "https://www.google.com/finance/quote/EUR-COP?hl=en"
+          req = urllib.request.Request(URL, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36", "Accept-Language": "en-US,en;q=0.9", "Cookie": "CONSENT=YES+1"})
+          html = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace")
+          val = None
+          for pat in [r'data-last-price="([0-9.,]+)"', r'class="YMlKec fxKbKc">([0-9.,]+)']:
+              m = re.search(pat, html)
+              if m:
+                  val = float(m.group(1).replace(",", ""))
+                  break
+          print("DIAG valore", val, "lunghezza pagina", len(html))
+          if val is None or not (1000 < val < 9000):
+              raise SystemExit("cambio non trovato")
+          out = {"rate": round(val, 2), "date": datetime.date.today().isoformat(), "src": "Google Finanza"}
+          open("cambio.json", "w").write(json.dumps(out))
+          PY
+
+      - name: Salva se cambiato
+        run: |
+          git config user.name "cambio-bot"
+          git config user.email "cambio-bot@users.noreply.github.com"
+          git add cambio.json
+          if git diff --cached --quiet; then
+            echo "nessuna modifica"
+          else
+            git commit -m "Aggiorna cambio"
+            git push
+          fi
