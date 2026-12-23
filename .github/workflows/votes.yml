@@ -19,14 +19,52 @@ jobs:
           python3 - <<'PY'
           import re, json, sys, os, urllib.request
           ids = ["D2vU3vcU", "Y8wQ844X", "wrA8zVbX"]
+          cids = ["ETiqwWbF"]
           old = {}
+          oldn = {}
           if os.path.exists("votes.json"):
               try:
-                  old = json.load(open("votes.json")).get("p", {})
+                  d0 = json.load(open("votes.json"))
+                  old = d0.get("p", {})
+                  oldn = d0.get("n", {})
               except Exception:
                   old = {}
+                  oldn = {}
           new = dict(old)
+          newn = dict(oldn)
           found = 0
+          def conta(html):
+              for pat in (r'"participant_count"\s*:\s*(\d+)', r'"participants_count"\s*:\s*(\d+)', r'"total_participants"\s*:\s*(\d+)', r'"total_votes"\s*:\s*(\d+)', r'"participants"\s*:\s*(\d+)', r'"response_count"\s*:\s*(\d+)', r'"responses_count"\s*:\s*(\d+)', r'"votes_count"\s*:\s*(\d+)'):
+                  m = re.search(pat, html)
+                  if m:
+                      return int(m.group(1))
+              t = re.sub("\x3c(script|style)[^\x3e]*\x3e.*?\x3c/\\1\x3e", "", html, flags=re.S)
+              t = re.sub("\x3c[^\x3e]+\x3e", " ", t)
+              t = re.sub(r"\s+", " ", t)
+              if re.search(r"No responses yet|Nessuna risposta", t, re.I):
+                  return 0
+              m = re.search(r"(\d+)\s+(?:participants?|responses?|respondents?|votes?|partecipanti|risposte|voti)\b", t, re.I)
+              if m:
+                  return int(m.group(1))
+              print("DIAG nessun conteggio; chiavi con count/total/particip:", sorted(set(re.findall(r'"([a-z_]*(?:count|total|particip|respon)[a-z_]*)"\s*:\s*(\d+)', html)))[:30])
+              print("DIAG testo:", t[:600])
+              return None
+          for i in cids:
+              html = None
+              for u in ("https://strawpoll.com/r/%s/results" % i, "https://strawpoll.com/r/%s" % i):
+                  try:
+                      req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+                      html = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "ignore")
+                      break
+                  except Exception as e:
+                      print("ERRORE", u, e)
+              if not html:
+                  continue
+              n = conta(html)
+              print(i, "compilato da", n)
+              if n is not None:
+                  newn[i] = n
+                  found += 1
           for i in ids:
               html = None
               for u in ("https://strawpoll.com/r/%s/results" % i, "https://strawpoll.com/r/%s" % i):
@@ -39,29 +77,21 @@ jobs:
               if not html:
                   continue
               opts = []
-              t = re.sub("\x3c(script|style)[^\x3e]*\x3e.*?\x3c/\\1\x3e", "", html, flags=re.S)
-              t = re.sub("\x3c[^\x3e]+\x3e", "\n", t)
-              lines = [l.strip() for l in t.split("\n") if l.strip()]
-              vrx = re.compile(r"^(\d+)\s+(votes?|voti|voto)$", re.I)
-              prx = re.compile(r"^\d+([.,]\d+)?\s*%$")
-              for k, l in enumerate(lines):
-                  m = vrx.match(l)
-                  if not m:
-                      continue
-                  j = k - 1
-                  while j >= 0 and prx.match(lines[j]):
-                      j -= 1
-                  if j < 0 or vrx.match(lines[j]):
-                      continue
-                  opts.append([lines[j], int(m.group(1))])
-              if not opts:
-                  for m in re.finditer(r'"value":"([^"]+)"[^{}]*?"vote_count":(\d+)', html):
-                      opts.append([m.group(1), int(m.group(2))])
+              for m in re.finditer(r'"value":"([^"]+)"[^{}]*?"vote_count":(\d+)', html):
+                  opts.append([m.group(1), int(m.group(2))])
               if not opts:
                   for m in re.finditer(r'"vote_count":(\d+)[^{}]*?"value":"([^"]+)"', html):
                       opts.append([m.group(2), int(m.group(1))])
               if not opts:
-                  print("TESTO PAGINA", i, lines[:120])
+                  t = re.sub("\x3c(script|style)[^\x3e]*\x3e.*?\x3c/\\1\x3e", "", html, flags=re.S)
+                  t = re.sub("\x3c[^\x3e]+\x3e", "\n", t)
+                  lines = [l.strip() for l in t.split("\n") if l.strip()]
+                  for k, l in enumerate(lines):
+                      m = re.match(r"^(\d+)\s+votes?$", l, re.I)
+                      if m and k != 0:
+                          opts.append([lines[k - 1], int(m.group(1))])
+                  if not opts:
+                      print("TESTO PAGINA", i, lines[:120])
               seen, uniq = set(), []
               for o in opts:
                   if o[0] not in seen:
@@ -73,16 +103,15 @@ jobs:
                   found += 1
           if found == 0:
               sys.exit("Nessun voto letto")
-          json.dump({"p": new}, open("votes.json.new", "w"), ensure_ascii=False)
+          json.dump({"p": new, "n": newn}, open("votes.json.new", "w"), ensure_ascii=False)
           PY
 
       - name: Salva solo se i voti sono cambiati
         run: |
-          if [ -f votes.json ] && [ -n "$(jq -r '.t // empty' votes.json)" ] && [ "$(jq -S .p votes.json)" = "$(jq -S .p votes.json.new)" ]; then
+          if [ -f votes.json ] && [ "$(jq -S . votes.json)" = "$(jq -S . votes.json.new)" ]; then
             echo "Nessun cambiamento"; exit 0
           fi
-          jq -c '. + {t: (now | todate)}' votes.json.new > votes.json
-          rm votes.json.new
+          mv votes.json.new votes.json
           git config user.name "voti-bot"
           git config user.email "voti-bot@users.noreply.github.com"
           git add votes.json
