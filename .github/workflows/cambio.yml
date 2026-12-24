@@ -32,10 +32,25 @@ jobs:
                       return float(m.group(1).replace(",", ""))
               print("DIAG ricerca google senza valore, lunghezza", len(html))
               return None
+          def num(t):
+              t = t.strip()
+              if "," in t and (t.rfind(",") > t.rfind(".")):
+                  t = t.replace(".", "").replace(",", ".")
+              else:
+                  t = t.replace(",", "")
+              return float(t)
           def google():
-              html = get("https://www.google.com/finance/quote/EUR-COP?hl=en", {"Cookie": "CONSENT=YES+1"})
-              m = re.search(r'data-last-price="([0-9.,]+)"', html)
-              return float(m.group(1).replace(",", "")) if m else None
+              html = get("https://www.google.com/finance/quote/EUR-COP?hl=it", {"Cookie": "CONSENT=YES+1; SOCS=CAESHAgBEhJnd3NfMjAyMzA4MTUtMF9SQzIaAmVuIAEaBgiAo_CmBg", "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Upgrade-Insecure-Requests": "1"})
+              if "continueUrl" in html or "consent.google" in html:
+                  print("DIAG Google ha mostrato la pagina di controllo anti robot")
+              for pat in [r'data-last-price="([0-9.,]+)"', r'class="YMlKec fxKbKc">([0-9.,]+)']:
+                  m = re.search(pat, html)
+                  if m:
+                      return num(m.group(1))
+              from collections import Counter
+              c = Counter(re.findall(r'(?<![0-9.,])([3-4][.,]?[0-9]{3}[.,][0-9]{1,4})(?![0-9])', html))
+              print("DIAG candidati", c.most_common(5))
+              return num(c.most_common(1)[0][0]) if c else None
           def yahoo():
               j = json.loads(get("https://query1.finance.yahoo.com/v8/finance/chart/EURCOP=X?interval=1d&range=1d"))
               return float(j["chart"]["result"][0]["meta"]["regularMarketPrice"])
@@ -44,7 +59,7 @@ jobs:
               return float(j["rates"]["COP"])
           val = None
           src = ""
-          for name, fn in [("Google", gsearch), ("Google Finanza", google), ("Yahoo Finanza", yahoo), ("ExchangeRate-API", erapi)]:
+          for name, fn in [("Google Finanza", google), ("Google", gsearch), ("Yahoo Finanza", yahoo), ("ExchangeRate-API", erapi)]:
               try:
                   v = fn()
                   print("DIAG", name, v)
