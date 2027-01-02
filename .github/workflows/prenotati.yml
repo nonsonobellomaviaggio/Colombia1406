@@ -22,6 +22,7 @@ jobs:
           TRIPS = {
               "cina": ("9631", "9822"),
               "maldive": ("3540", "5341"),
+              "brasile": ("9777", "9158"),
           }
           def get(u):
               req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json, text/html, */*"})
@@ -119,9 +120,9 @@ jobs:
           if old == new:
               print("Nessun cambiamento")
               sys.exit(0)
-          NOMI = {"cina": "Cina", "maldive": "Maldive"}
+          NOMI = {"cina": "Cina", "maldive": "Maldive", "brasile": "Brasile"}
           righe = []
-          for k in ("maldive", "cina"):
+          for k in ("maldive", "brasile", "cina"):
               if k in old and old[k]["n"] != new[k]["n"]:
                   n = new[k]["n"]
                   righe.append(NOMI[k] + ": " + str(n) + (" prenotato" if n == 1 else " prenotati"))
